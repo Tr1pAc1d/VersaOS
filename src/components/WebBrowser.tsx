@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, Home, Search, Globe, Hourglass, Plus, X, Monitor, Cpu, Layers, Music, HardDrive, Activity } from 'lucide-react';
 import { GoogleGenAI } from '@google/genai';
+import { AetherisNewsNetwork } from './AetherisNewsNetwork';
 
 interface TabData {
   id: string;
@@ -76,6 +77,7 @@ export const WebBrowser: React.FC<WebBrowserProps> = ({ onDownload }) => {
       if (fullUrl === 'vespera:store') return 'http://www.vesperasystems.com/Store.html';
       if (fullUrl === 'vespera:press') return 'http://www.vesperasystems.com/Press-Releases.html';
       if (fullUrl === 'vespera:press/echosoft') return 'http://www.vesperasystems.com/Press/EchoSoft-Acquisition.html';
+      if (fullUrl === 'vespera:news') return 'http://www.aetherisnews.com/index.html';
       if (fullUrl === 'vespera:404') return 'http://www.vesperasystems.com/404.html';
       return fullUrl;
     }
@@ -106,6 +108,8 @@ export const WebBrowser: React.FC<WebBrowserProps> = ({ onDownload }) => {
       finalUrl = 'vespera:press/echosoft';
     } else if (newUrl.toLowerCase().includes('press-releases.html')) {
       finalUrl = 'vespera:press';
+    } else if (newUrl.toLowerCase().includes('aetherisnews.com')) {
+      finalUrl = 'vespera:news';
     } else if (newUrl.toLowerCase().includes('404.html')) {
       finalUrl = 'vespera:404';
     } else if (newUrl !== 'home' && !newUrl.startsWith('vespera:')) {
@@ -161,6 +165,14 @@ export const WebBrowser: React.FC<WebBrowserProps> = ({ onDownload }) => {
       navigate(activeTab.addressBar.trim());
     }
   };
+
+  useEffect(() => {
+    const handleNavigate = (e: CustomEvent<string>) => {
+      navigate(e.detail);
+    };
+    window.addEventListener('navigate-browser' as any, handleNavigate);
+    return () => window.removeEventListener('navigate-browser' as any, handleNavigate);
+  }, [activeTabId]);
 
   const [xtypeImage, setXtypeImage] = useState<string | null>(localStorage.getItem('xtypeImage'));
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
@@ -264,7 +276,9 @@ export const WebBrowser: React.FC<WebBrowserProps> = ({ onDownload }) => {
 
       {/* Browser Content */}
       <div className="flex-1 bg-white border-t-2 border-l-2 border-gray-800 border-b-2 border-r-2 border-white m-2 overflow-auto relative">
-        {activeTab.url === 'home' || activeTab.url.startsWith('vespera:') ? (
+        {activeTab.url === 'vespera:news' ? (
+          <AetherisNewsNetwork />
+        ) : activeTab.url === 'home' || activeTab.url.startsWith('vespera:') ? (
           <div className="flex flex-col min-h-full bg-white font-serif text-black">
             {/* Header */}
             <div className="bg-black text-white p-4 border-b-4 border-gray-400 flex justify-between items-end">
@@ -380,6 +394,7 @@ export const WebBrowser: React.FC<WebBrowserProps> = ({ onDownload }) => {
                       <div>
                         <h4 className="font-bold mb-2 flex items-center gap-2"><Globe size={16}/> News & Entertainment</h4>
                         <ul className="list-disc list-inside text-blue-700 underline cursor-pointer space-y-1">
+                          <li onClick={() => navigate('vespera:news')} className="hover:text-red-600 font-bold">AETHERIS News Network</li>
                           <li onClick={() => navigate('cnn.com')} className="hover:text-red-600">CNN Interactive</li>
                           <li onClick={() => navigate('spacejam.com')} className="hover:text-red-600">Space Jam (1996)</li>
                           <li onClick={() => navigate('mtv.com')} className="hover:text-red-600">MTV</li>

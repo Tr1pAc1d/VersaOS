@@ -4,13 +4,19 @@ import { X, Folder, FileText, Monitor, Terminal as TerminalIcon, Cpu, Settings, 
 import { ChatBot } from "./ChatBot";
 import { DataAnalyzer } from "./DataAnalyzer";
 import { WebBrowser } from "./WebBrowser";
-import { FileExplorer } from "./FileExplorer";
 import { XTypeUtility } from "./XTypeUtility";
 import { NetMonitor } from "./NetMonitor";
 import { DownloadDialog } from "./DownloadDialog";
 import { SetupWizard } from "./SetupWizard";
 import { AetherisWorkbench } from "./AetherisWorkbench";
 import { hauntManager } from "../utils/HauntManager";
+import { useVFS, VFSNode } from "../hooks/useVFS";
+import { VersaFileManager } from "./VersaFileManager";
+import { VersaEdit } from "./VersaEdit";
+import { ShortcutWizard } from "./ShortcutWizard";
+import { VersaProperties } from "./VersaProperties";
+
+import { SystemRecoveryModal } from "./SystemRecoveryModal";
 
 interface GUIOSProps {
   onExit: () => void;
@@ -18,10 +24,11 @@ interface GUIOSProps {
   neuralBridgeEnabled: boolean;
   neuralBoostEnabled: boolean;
   unrestrictedPollingEnabled: boolean;
+  setUnrestrictedPollingEnabled: (enabled: boolean) => void;
 }
 
-export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neuralBridgeEnabled, neuralBoostEnabled, unrestrictedPollingEnabled }) => {
-  const [windows, setWindows] = useState<{ id: string; title: string; isOpen: boolean; isMinimized?: boolean; isMaximized?: boolean; x: number; y: number; width?: number; height?: number }[]>([
+export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neuralBridgeEnabled, neuralBoostEnabled, unrestrictedPollingEnabled, setUnrestrictedPollingEnabled }) => {
+  const [windows, setWindows] = useState<{ id: string; title: string; isOpen: boolean; isMinimized?: boolean; isMaximized?: boolean; x: number; y: number; width?: number; height?: number; type?: string; target?: string; nodeId?: string }[]>([
     { id: "about", title: "System Information", x: 40, y: 40, width: 450, height: 500, isOpen: false },
     { id: "files", title: "File Manager", x: 80, y: 80, width: 450, height: 350, isOpen: false },
     { id: "analyzer", title: "Data Stream Analyzer", x: 120, y: 60, width: 600, height: 400, isOpen: false },
@@ -30,13 +37,37 @@ export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neural
     { id: "xtype", title: "X-Type Control Panel", x: 200, y: 150, width: 550, height: 450, isOpen: false },
     { id: "netmon", title: "AETHERIS Network Monitor", x: 250, y: 100, width: 600, height: 500, isOpen: false },
     { id: "netmon_setup", title: "AETHERIS Setup Wizard", x: 300, y: 150, width: 500, height: 400, isOpen: false },
-    { id: "workbench", title: "AETHERIS Workbench Pro - [C:\\VESPERA\\SRC\\DIAGNOSTIC.SC]", x: 60, y: 30, width: 750, height: 550, isOpen: false }
+    { id: "workbench", title: "AETHERIS Workbench Pro - [C:\\VESPERA\\SRC\\DIAGNOSTIC.SC]", x: 60, y: 30, width: 750, height: 550, isOpen: false },
+    { id: "versa_edit", title: "VersaEdit", x: 150, y: 150, width: 600, height: 450, isOpen: false }
   ]);
+
+  const vfs = useVFS();
+  const [contextMenu, setContextMenu] = useState<{ x: number, y: number, nodeId?: string } | null>(null);
+  const [renamingNodeId, setRenamingNodeId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [activeFileId, setActiveFileId] = useState<string | null>(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [glitchText, setGlitchText] = useState("");
   const [isLaunchingBrowser, setIsLaunchingBrowser] = useState(false);
   const [isShuttingDown, setIsShuttingDown] = useState(false);
+  const [needsRecovery, setNeedsRecovery] = useState(false);
+  const [showShortcutWizard, setShowShortcutWizard] = useState(false);
+  const [propertiesModal, setPropertiesModal] = useState<{ id: string, name: string, target: string, type?: string } | null>(null);
+  const [iconPositions, setIconPositions] = useState<Record<string, {x: number, y: number}>>(() => {
+    const saved = localStorage.getItem('desktop_icon_positions');
+    return saved ? JSON.parse(saved) : {};
+  });
+
+  useEffect(() => {
+    localStorage.setItem('desktop_icon_positions', JSON.stringify(iconPositions));
+  }, [iconPositions]);
+
+  useEffect(() => {
+    if (localStorage.getItem('needsRecovery') === 'true') {
+      setNeedsRecovery(true);
+    }
+  }, []);
   const [cmdWindows, setCmdWindows] = useState<{id: number, x: number, y: number, text: string}[]>([]);
   const [bootPhase, setBootPhase] = useState<number>(0);
   const [downloadState, setDownloadState] = useState<{ isDownloading: boolean, filename: string, source: string } | null>(null);
@@ -164,6 +195,21 @@ export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neural
       newWindows.splice(winIndex, 1);
       newWindows.push(win);
       return newWindows;
+    });
+  };
+
+  const addWindow = (newWin: { id: string; title: string; x: number; y: number; width?: number; height?: number; type?: string; target?: string; nodeId?: string }) => {
+    setWindows(prev => {
+      const winIndex = prev.findIndex(w => w.id === newWin.id);
+      if (winIndex !== -1) {
+        const win = prev[winIndex];
+        const newWindows = [...prev];
+        newWindows[winIndex] = { ...win, isOpen: true, isMinimized: false };
+        const openedWin = newWindows.splice(winIndex, 1)[0];
+        newWindows.push(openedWin);
+        return newWindows;
+      }
+      return [...prev, { ...newWin, isOpen: true }];
     });
   };
 
@@ -417,7 +463,19 @@ export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neural
           </div>
         );
       case "files":
-        return <FileExplorer neuralBridgeActive={neuralBridgeActive} downloadedFiles={downloadedFiles} onLaunchApp={(appId) => openWindow(appId)} />;
+        return <VersaFileManager 
+          vfs={vfs} 
+          downloadedFiles={downloadedFiles} 
+          onLaunchApp={(appId) => openWindow(appId)} 
+          neuralBridgeActive={neuralBridgeActive} 
+          onOpenFile={(id) => {
+            setActiveFileId(id);
+            openWindow("versa_edit");
+          }} 
+          onContextMenu={(e, nodeId) => {
+            setContextMenu({ x: e.pageX, y: e.pageY, nodeId });
+          }}
+        />;
       case "analyzer":
         return <DataAnalyzer neuralBridgeActive={neuralBridgeActive} />;
       case "browser":
@@ -425,7 +483,14 @@ export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neural
       case "chat":
         return <ChatBot onClose={() => closeWindow("chat", { stopPropagation: () => {} } as any)} neuralBridgeActive={neuralBridgeActive} neuralBoostEnabled={neuralBoostEnabled} isWindowMode={true} />;
       case "xtype":
-        return <XTypeUtility neuralBridgeActive={neuralBridgeActive} neuralBridgeEnabled={neuralBridgeEnabled} neuralBoostEnabled={neuralBoostEnabled} unrestrictedPollingEnabled={unrestrictedPollingEnabled} />;
+        return <XTypeUtility 
+          neuralBridgeActive={neuralBridgeActive} 
+          neuralBridgeEnabled={neuralBridgeEnabled} 
+          neuralBoostEnabled={neuralBoostEnabled} 
+          unrestrictedPollingEnabled={unrestrictedPollingEnabled} 
+          setUnrestrictedPollingEnabled={setUnrestrictedPollingEnabled}
+          onClose={() => closeWindow("xtype", { stopPropagation: () => {} } as any)}
+        />;
       case "netmon":
         return <NetMonitor neuralBridgeActive={neuralBridgeActive} />;
       case "netmon_setup":
@@ -435,7 +500,17 @@ export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neural
         }} onCancel={() => closeWindow("netmon_setup", { stopPropagation: () => {} } as any)} />;
       case "workbench":
         return <AetherisWorkbench />;
+      case "versa_edit":
+        return <VersaEdit vfs={vfs} fileId={activeFileId} onSave={(content) => {
+          if (activeFileId) {
+            vfs.updateFileContent(activeFileId, content);
+          }
+        }} />;
       default:
+        if (id.startsWith("properties_")) {
+          const nodeId = id.replace("properties_", "");
+          return <VersaProperties nodeId={nodeId} onClose={() => closeWindow(id, { stopPropagation: () => {} } as any)} neuralBridgeActive={neuralBridgeActive} />;
+        }
         return null;
     }
   };
@@ -554,7 +629,18 @@ export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neural
       )}
 
       {/* Desktop Workspace */}
-      <div className="absolute inset-0 p-4 pb-12" onClick={() => setMenuOpen(false)}>
+      <div 
+        className="absolute inset-0 p-4 pb-12" 
+        onClick={() => {
+          setMenuOpen(false);
+          setContextMenu(null);
+          setRenamingNodeId(null);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setContextMenu({ x: e.pageX, y: e.pageY });
+        }}
+      >
         
         {/* Haunted Background Elements */}
         {neuralBridgeActive && (
@@ -609,9 +695,36 @@ export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neural
         ))}
 
         {/* Desktop Icons */}
-        <div className="absolute top-4 left-4 flex flex-col gap-4">
+        <div 
+          className="absolute inset-0 p-4 flex flex-col gap-4 flex-wrap max-h-[calc(100%-4rem)]"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const id = e.dataTransfer.getData('text/plain');
+            if (id) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const x = e.clientX - rect.left - 40;
+              const y = e.clientY - rect.top - 40;
+              setIconPositions(prev => ({ ...prev, [id]: { x, y } }));
+            }
+          }}
+        >
           {installedApps.includes("netmon") && (
             <button 
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData('text/plain', 'netmon_icon');
+              }}
+              style={{
+                position: iconPositions['netmon_icon'] ? 'absolute' : 'relative',
+                left: iconPositions['netmon_icon']?.x,
+                top: iconPositions['netmon_icon']?.y,
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setContextMenu({ x: e.pageX, y: e.pageY, nodeId: 'netmon_icon' });
+              }}
               onDoubleClick={() => openWindow("netmon")}
               className="flex flex-col items-center gap-1 w-20 p-1 hover:bg-white/10 active:bg-blue-800/50 rounded group"
             >
@@ -621,7 +734,207 @@ export const GUIOS: React.FC<GUIOSProps> = ({ onExit, neuralBridgeActive, neural
               </span>
             </button>
           )}
+
+          {vfs.getChildren('desktop').map(node => (
+            <div 
+              key={node.id}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData('text/plain', node.id);
+              }}
+              style={{
+                position: iconPositions[node.id] ? 'absolute' : 'relative',
+                left: iconPositions[node.id]?.x,
+                top: iconPositions[node.id]?.y,
+              }}
+              className="flex flex-col items-center gap-1 w-20 p-1 hover:bg-white/10 active:bg-blue-800/50 rounded group cursor-pointer"
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setContextMenu({ x: e.pageX, y: e.pageY, nodeId: node.id });
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                if (node.type === 'directory') {
+                  openWindow("files");
+                } else if (node.type === 'shortcut') {
+                  if (node.content) openWindow(node.content);
+                } else {
+                  setActiveFileId(node.id);
+                  openWindow("versa_edit");
+                }
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (renamingNodeId !== node.id) {
+                  setRenamingNodeId(null);
+                }
+              }}
+            >
+              {node.type === 'directory' ? (
+                <Folder size={32} className="text-yellow-400 drop-shadow-md" />
+              ) : node.type === 'shortcut' ? (
+                <div className="relative">
+                  {node.iconType === 'folder' ? <Folder size={32} className="text-yellow-400 drop-shadow-md" /> :
+                   node.iconType === 'system' ? <Settings size={32} className="text-gray-400 drop-shadow-md" /> :
+                   node.iconType === 'app' ? <TerminalIcon size={32} className="text-gray-400 drop-shadow-md" /> :
+                   node.iconType === 'network' ? <Monitor size={32} className="text-blue-400 drop-shadow-md" /> :
+                   <FileText size={32} className="text-white drop-shadow-md" />}
+                  <div className="absolute -bottom-1 -left-1 bg-white border border-dotted border-black w-3 h-3 flex items-center justify-center">
+                    <div className="w-1 h-1 bg-black" />
+                  </div>
+                </div>
+              ) : (
+                <FileText size={32} className="text-white drop-shadow-md" />
+              )}
+              
+              {renamingNodeId === node.id ? (
+                <input 
+                  autoFocus
+                  className="w-full text-xs text-black px-1 outline-none"
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  onBlur={() => {
+                    if (renameValue.trim()) {
+                      vfs.renameNode(node.id, renameValue.trim());
+                    }
+                    setRenamingNodeId(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      if (renameValue.trim()) {
+                        vfs.renameNode(node.id, renameValue.trim());
+                      }
+                      setRenamingNodeId(null);
+                    } else if (e.key === 'Escape') {
+                      setRenamingNodeId(null);
+                    }
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                />
+              ) : (
+                <span 
+                  className={`text-white text-xs text-center font-bold drop-shadow-md bg-black/50 px-1 rounded group-hover:bg-blue-800 break-words w-full line-clamp-2 ${node.type === 'shortcut' ? 'italic border border-dotted border-white' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRenamingNodeId(node.id);
+                    setRenameValue(node.name);
+                  }}
+                >
+                  {node.name}
+                </span>
+              )}
+            </div>
+          ))}
         </div>
+
+        {/* Context Menu */}
+        {contextMenu && (
+          <div 
+            className="absolute bg-[#c0c0c0] border-2 border-t-white border-l-white border-b-gray-800 border-r-gray-800 shadow-[4px_4px_0px_rgba(0,0,0,0.5)] z-[100] flex flex-col py-1"
+            style={{ left: contextMenu.x, top: contextMenu.y, minWidth: '150px' }}
+          >
+            {contextMenu.nodeId ? (
+              <>
+                <button 
+                  className="text-left px-4 py-1 hover:bg-[#000080] hover:text-white text-black text-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (contextMenu.nodeId === 'netmon_icon') {
+                      setInstalledApps(prev => prev.filter(app => app !== 'netmon'));
+                    } else {
+                      vfs.deleteNode(contextMenu.nodeId!);
+                    }
+                    setContextMenu(null);
+                  }}
+                >
+                  Delete
+                </button>
+                <button 
+                  className="text-left px-4 py-1 hover:bg-[#000080] hover:text-white text-black text-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (contextMenu.nodeId === 'netmon_icon') {
+                      addWindow({ id: 'properties_netmon_icon', title: 'Properties: AETHERIS Net-Mon', x: 100, y: 100, width: 350, height: 450 });
+                    } else {
+                      const node = vfs.getNode(contextMenu.nodeId!);
+                      if (node) {
+                        addWindow({ id: `properties_${node.id}`, title: `Properties: ${node.name}`, x: 100, y: 100, width: 350, height: 450 });
+                      }
+                    }
+                    setContextMenu(null);
+                  }}
+                >
+                  Properties
+                </button>
+              </>
+            ) : (
+              <>
+                <button 
+                  className="text-left px-4 py-1 hover:bg-[#000080] hover:text-white text-black text-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    vfs.createNode("New Folder", "directory", "desktop");
+                    setContextMenu(null);
+                  }}
+                >
+                  New Folder
+                </button>
+                <button 
+                  className="text-left px-4 py-1 hover:bg-[#000080] hover:text-white text-black text-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    vfs.createNode("New Text File.txt", "file", "desktop");
+                    setContextMenu(null);
+                  }}
+                >
+                  New Text File
+                </button>
+                <button 
+                  className="text-left px-4 py-1 hover:bg-[#000080] hover:text-white text-black text-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowShortcutWizard(true);
+                    setContextMenu(null);
+                  }}
+                >
+                  New Shortcut
+                </button>
+                <div className="h-0.5 bg-gray-500 border-b border-white my-1 mx-1" />
+                <button 
+                  className="text-left px-4 py-1 hover:bg-[#000080] hover:text-white text-black text-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    addWindow({ id: 'properties_desktop', title: 'Properties: Desktop', x: 100, y: 100, width: 350, height: 450 });
+                    setContextMenu(null);
+                  }}
+                >
+                  Properties
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Shortcut Wizard */}
+        {showShortcutWizard && (
+          <ShortcutWizard 
+            onClose={() => setShowShortcutWizard(false)}
+            onCreate={(name, target, iconType) => {
+              vfs.createNode(name, "shortcut", "desktop", "", target, iconType);
+              setShowShortcutWizard(false);
+            }}
+            installedApps={installedApps}
+          />
+        )}
+
+        {/* System Recovery Modal */}
+        {needsRecovery && (
+          <SystemRecoveryModal 
+            onComplete={() => setNeedsRecovery(false)} 
+            setUnrestrictedPollingEnabled={setUnrestrictedPollingEnabled}
+          />
+        )}
 
         {/* Windows */}
         {windows.map((win, index) => {

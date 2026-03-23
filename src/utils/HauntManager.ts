@@ -264,42 +264,66 @@ export class HauntManager {
       "AETHERIS KERNEL PANIC",
       "=====================",
       "",
-      "Fatal exception 0E has occurred at 0028:C0011E36.",
+      "Fatal exception 0E has occurred at 0028:C0011E36 in VxD VMM(01) + 00010E36.",
       "The current application will be terminated.",
       "",
-      "* Analog frequency overload detected.",
-      "* Unregistered thought patterns flooding VLB bus.",
-      "* Synaptic shielding failure.",
+      "CPU Registers:",
+      "EAX=00000000 EBX=00F312A2 ECX=00000008 EDX=FFFFFFFF",
+      "ESI=00000100 EDI=0000A1F4 EBP=00000000 ESP=00000000",
+      "CS=0028 DS=0020 ES=0020 FS=0000 GS=0000 SS=0020",
+      "EIP=00011E36 EFL=00000246",
       "",
-      "THEY ARE IN THE MACHINE.",
-      "THEY ARE IN THE MACHINE.",
-      "THEY ARE IN THE MACHINE.",
+      "Call Trace:",
+      "[<c010a0f0>] do_page_fault+0x120/0x3a0",
+      "[<c010a000>] do_page_fault+0x30/0x3a0",
+      "[<c010a0f0>] do_page_fault+0x120/0x3a0",
+      "[<c010a000>] do_page_fault+0x30/0x3a0",
+      "[<c010a0f0>] do_page_fault+0x120/0x3a0",
       "",
-      "System halted."
+      "Stack Dump:",
+      "00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000",
+      "00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000",
+      "00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000",
+      "00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000",
+      "",
+      "System Error Codes:",
+      "ERR_MEM_ALLOC_FAIL: 0x00000001",
+      "ERR_PAGE_FAULT_IN_NON_EUCLIDEAN_AREA: 0x00000002",
+      "ERR_X_TYPE_BRIDGE_DESYNCHRONIZATION: 0x00000003",
+      "ERR_UNHANDLED_COGNITIVE_RESONANCE: 0x00000004",
+      "",
+      "Dumping physical memory to disk... FAILED.",
+      "Storage medium unresponsive.",
+      "Recursive auditory feedback loop detected.",
+      "",
+      "System halted.",
+      "",
+      "<span class=\"haunt-cursor-blink\">Press any key or click to reboot_</span>"
     ];
 
-    let currentLine = 0;
-    let currentChar = 0;
-
-    const typeWriter = () => {
+    let currentIndex = 0;
+    const renderBlocks = () => {
       if (!this.active) return;
-      if (currentLine < lines.length) {
-        if (currentChar < lines[currentLine].length) {
-          panicDiv.innerHTML += lines[currentLine].charAt(currentChar);
-          currentChar++;
-          this.timeouts.push(window.setTimeout(typeWriter, 20 + Math.random() * 30));
-        } else {
-          panicDiv.innerHTML += '<br/>';
-          currentLine++;
-          currentChar = 0;
-          this.timeouts.push(window.setTimeout(typeWriter, 200 + Math.random() * 300));
-        }
+      const chunkSize = Math.floor(Math.random() * 10) + 5; // 5 to 15 lines at a time
+      const nextIndex = Math.min(currentIndex + chunkSize, lines.length);
+      
+      panicDiv.innerHTML = lines.slice(0, nextIndex).join('<br/>');
+      currentIndex = nextIndex;
+
+      if (currentIndex < lines.length) {
+        this.timeouts.push(window.setTimeout(renderBlocks, 20 + Math.random() * 30));
       } else {
-        panicDiv.innerHTML += '<span class="haunt-cursor-blink">_</span>';
+        const handleReboot = () => {
+          localStorage.setItem('needsRecovery', 'true');
+          window.location.reload();
+        };
+
+        panicDiv.addEventListener('click', handleReboot);
+        window.addEventListener('keydown', handleReboot);
       }
     };
 
-    typeWriter();
+    renderBlocks();
   }
 }
 

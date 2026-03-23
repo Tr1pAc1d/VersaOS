@@ -57,22 +57,21 @@ export const BIOS: React.FC<BIOSProps> = ({ onBootOS, guiEnabled, setGuiEnabled,
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
-    if (zeroKeyHeld) {
+    if (zeroKeyHeld && zeroHoldProgress < 100) {
       interval = setInterval(() => {
-        setZeroHoldProgress(p => {
-          if (p >= 100) {
-            clearInterval(interval);
-            onSecretBoot();
-            return 100;
-          }
-          return p + (100 / 30); // 3 seconds = 30 * 100ms
-        });
+        setZeroHoldProgress(p => Math.min(p + (100 / 30), 100)); // 3 seconds = 30 * 100ms
       }, 100);
-    } else {
+    } else if (!zeroKeyHeld) {
       setZeroHoldProgress(0);
     }
     return () => clearInterval(interval);
-  }, [zeroKeyHeld, onSecretBoot]);
+  }, [zeroKeyHeld, zeroHoldProgress]);
+
+  useEffect(() => {
+    if (zeroHoldProgress >= 100) {
+      onSecretBoot();
+    }
+  }, [zeroHoldProgress, onSecretBoot]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

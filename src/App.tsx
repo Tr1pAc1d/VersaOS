@@ -5,7 +5,9 @@ import { BIOS } from "./components/BIOS";
 import { GUIOS } from "./components/GUIOS";
 import { GUILogin } from "./components/GUILogin";
 
-type AppState = "SPLASH" | "BIOS" | "KERNEL_BOOT" | "TERMINAL" | "GUI_BOOT_SPLASH" | "GUI_KERNEL_BOOT" | "GUI_LOADING_SCREEN" | "GUI_LOGIN" | "GUI_OS";
+import { KernelPanic } from "./components/KernelPanic";
+
+type AppState = "SPLASH" | "BIOS" | "KERNEL_BOOT" | "TERMINAL" | "GUI_BOOT_SPLASH" | "GUI_KERNEL_BOOT" | "GUI_LOADING_SCREEN" | "GUI_LOGIN" | "GUI_OS" | "KERNEL_PANIC";
 
 export default function App() {
   const [appState, setAppState] = useState<AppState>("SPLASH");
@@ -17,6 +19,16 @@ export default function App() {
   const [neuralBridgeActive, setNeuralBridgeActive] = useState(false);
   const [fastBootEnabled, setFastBootEnabled] = useState(false);
   const [currentUser, setCurrentUser] = useState<string | null>(null);
+
+  // Kernel Panic Timer
+  useEffect(() => {
+    if (appState === "GUI_OS" && neuralBridgeActive && unrestrictedPollingEnabled) {
+      const timer = setTimeout(() => {
+        setAppState("KERNEL_PANIC");
+      }, 20000);
+      return () => clearTimeout(timer);
+    }
+  }, [appState, neuralBridgeActive, unrestrictedPollingEnabled]);
 
   // Random glitch effect - only if neural bridge is active
   useEffect(() => {
@@ -90,7 +102,12 @@ export default function App() {
         return <GUIOS onExit={() => {
           setNeuralBridgeActive(false);
           setAppState("BIOS");
-        }} neuralBridgeActive={neuralBridgeActive} neuralBridgeEnabled={neuralBridgeEnabled} neuralBoostEnabled={neuralBoostEnabled} unrestrictedPollingEnabled={unrestrictedPollingEnabled} />;
+        }} neuralBridgeActive={neuralBridgeActive} neuralBridgeEnabled={neuralBridgeEnabled} neuralBoostEnabled={neuralBoostEnabled} unrestrictedPollingEnabled={unrestrictedPollingEnabled} setUnrestrictedPollingEnabled={setUnrestrictedPollingEnabled} />;
+      case "KERNEL_PANIC":
+        return <KernelPanic onReboot={() => {
+          setUnrestrictedPollingEnabled(false);
+          setAppState("SPLASH");
+        }} />;
       default:
         return null;
     }
@@ -103,7 +120,7 @@ export default function App() {
       <div className="scanline" />
       
       {/* Main Content */}
-      <main className={`relative z-10 h-full w-full max-w-4xl mx-auto border-x border-[#00ff41]/20 ${appState === 'BIOS' ? '' : (appState === 'GUI_OS' || appState === 'GUI_LOADING_SCREEN' || appState === 'GUI_LOGIN') ? 'bg-[#5f8787]' : 'bg-black/50'} ${['SPLASH', 'KERNEL_BOOT', 'TERMINAL', 'GUI_BOOT_SPLASH', 'GUI_KERNEL_BOOT'].includes(appState) ? 'text-glow' : ''}`}>
+      <main className={`relative z-10 h-full w-full max-w-4xl mx-auto border-x border-[#00ff41]/20 ${appState === 'BIOS' ? '' : (appState === 'GUI_OS' || appState === 'GUI_LOADING_SCREEN' || appState === 'GUI_LOGIN') ? 'bg-[#5f8787]' : 'bg-black/50'} ${['SPLASH', 'KERNEL_BOOT', 'TERMINAL', 'GUI_BOOT_SPLASH', 'GUI_KERNEL_BOOT', 'KERNEL_PANIC'].includes(appState) ? 'text-glow' : ''}`}>
         {renderContent()}
       </main>
 
